@@ -113,9 +113,9 @@ ratum withdraw --vault <PDA> --amount <RAW_U64> --json
 
 Override network or program with `--rpc <URL>` / `--program <ID>` (or `RATUM_RPC_URL` / `RATUM_PROGRAM_ID`).
 
-### 2. TypeScript SDK (`@ratum/sdk`)
+### 2. TypeScript SDK (`ratum-sdk`)
 
-Zero runtime dependencies beyond `@solana/web3.js` ([`packages/sdk/`](packages/sdk/)):
+Published on npm (`npm install ratum-sdk`) with zero runtime dependencies beyond `@solana/web3.js` ([`packages/sdk/`](packages/sdk/)):
 
 ```ts
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
@@ -125,7 +125,7 @@ import {
   createInitInstruction,
   createWithdrawInstruction,
   fetchVault,
-} from "@ratum/sdk";
+} from "ratum-sdk";
 
 const connection = new Connection("https://api.mainnet-beta.solana.com");
 const authority = new PublicKey("<YOUR_AUTHORITY_PUBKEY>");
