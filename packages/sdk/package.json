@@ -1,7 +1,23 @@
 {
-  "name": "@ratum/sdk",
-  "version": "0.1.0",
-  "description": "TypeScript SDK for Ratum, a formally verified SPL Token vault on Solana",
+  "name": "ratum-sdk",
+  "version": "0.2.0",
+  "description": "Zero-bloat TypeScript SDK for Ratum, a formally verified SPL Token vault compiled from Lean 4 to Solana sBPF v3",
+  "license": "Apache-2.0",
+  "homepage": "https://ratum.xyz",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JoeStrangeQ/ratum.git",
+    "directory": "packages/sdk"
+  },
+  "keywords": [
+    "solana",
+    "spl-token",
+    "vault",
+    "lean4",
+    "formal-verification",
+    "sbpf",
+    "ratum"
+  ],
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -12,7 +28,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
