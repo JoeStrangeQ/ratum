@@ -84,13 +84,19 @@ Executes authority-signed `Ratum::Withdraw`. If `--dest` is omitted, automatical
 | `6006` | `0x1776` | `BadToken` | Token account mismatch, delegate/close_authority present, `dest == src`, or insufficient balance |
 | `6007` | `0x1777` | `BadProgram` | Wrong SPL Token or System program ID |
 
-## Programmatic TypeScript Usage (`@ratum/sdk`)
+## Shielded Vaults (Umbra ZK Privacy)
+
+Ratum composes permissionlessly with **Umbra (`@umbra-privacy/nimbus-solana-web`)** for end-to-end unlinkable agent treasuries without modifying the immutable L1 program:
+- **Private Ingress:** Fund a deterministic stealth authority (`SHA-256` from the agent's Umbra session seed) with `~0.008 SOL` via Umbra's Groth16 ZK relayer, then execute `Ratum::Init` from that stealth authority.
+- **Shielded Deposits:** For any Umbra-supported SPL mint (USDC, USDT, cbBTC, JUP, etc.), relay directly from Umbra into `vault.token_account` using `recipientTokenAccount`. For native SOL, relay lamports to the stealth authority and wrap into the vault's WSOL account.
+- **Stealth Exits:** `Ratum::Withdraw` accepts any SPL token account (`--dest <ATA>`), allowing agents to exit directly to a fresh wallet or back into Umbra's shielded pool.
+
+## Programmatic TypeScript Usage (`ratum-sdk`)
 
 ```ts
 import { Connection, PublicKey } from "@solana/web3.js";
-import { fetchVaultsByAuthority, buildCreateVaultInstructions } from "@ratum/sdk";
+import { fetchVaultsByAuthority, buildCreateVaultInstructions } from "ratum-sdk";
 
 const connection = new Connection("https://api.mainnet-beta.solana.com", "confirmed");
-const programId = new PublicKey("raTm2F2agsf3k66D9daJbbF65LcdYvopt166dasnWGe");
-const vaults = await fetchVaultsByAuthority(connection, authorityPubkey, programId);
+const vaults = await fetchVaultsByAuthority(connection, authorityPubkey);
 ```
