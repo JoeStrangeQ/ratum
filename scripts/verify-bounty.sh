@@ -203,12 +203,21 @@ verify_dir() {
   # 3. Verify Lean compilation when lake and Lean sources are ready
   if command -v lake >/dev/null 2>&1; then
     local lean_ok=1
+    # Bounty directories are not Lean modules (their names start with digits),
+    # so `import Challenge` inside Solution.lean cannot resolve against the
+    # package. Compile each file into a scratch olean dir and prepend that dir
+    # to LEAN_PATH (inside the child shell, because `lake env` overwrites
+    # LEAN_PATH). The sorted file list puts Challenge.lean before Solution.lean.
+    local olean_dir
+    olean_dir="$(mktemp -d)"
     for lf in "${lean_files[@]}"; do
-      if ! (cd "$REPO_ROOT" && lake env lean "$lf" >/dev/null 2>&1); then
+      if ! (cd "$REPO_ROOT" && LEAN_OUT="$olean_dir" lake env bash -c \
+          'LEAN_PATH="$LEAN_OUT:${LEAN_PATH:-}" lean -o "$LEAN_OUT/$(basename "${1%.lean}").olean" "$1"' _ "$lf" >/dev/null 2>&1); then
         lean_ok=0
         echo "  [FAIL] lake env lean failed on $(basename "$lf")" >&2
       fi
     done
+    rm -rf "$olean_dir"
     if [ "$lean_ok" -eq 1 ]; then
       echo "  [OK] lake env lean typechecked all .lean files"
     else
