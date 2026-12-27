@@ -4,17 +4,17 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-echo "==> [1/4] Running lake build..."
+echo "==> [1/5] Running lake build..."
 lake build
 
-echo "==> [2/4] Hygiene check on Ratum/ (0 sorry, admit, partial, unsafe, implemented_by, extern, axiom)..."
+echo "==> [2/5] Hygiene check on Ratum/ (0 sorry, admit, partial, unsafe, implemented_by, extern, axiom)..."
 if grep -rnE '\b(sorry|admit|partial|unsafe|implemented_by|extern|axiom)\b' Ratum/; then
   echo "FAIL: Found forbidden keyword in Ratum/" >&2
   exit 1
 fi
 echo "OK: 0 forbidden keywords in Ratum/"
 
-echo "==> [3/4] Running LeanSVM.Verify.Hygiene audit & public-surface check on Ratum.Proofs..."
+echo "==> [3/5] Running LeanSVM.Verify.Hygiene audit & public-surface check on Ratum.Proofs..."
 AXIOM_CHECK_FILE="$(mktemp "${TMPDIR:-/tmp}/ratum_axiom_audit_XXXXXX.lean")"
 trap 'rm -f "$AXIOM_CHECK_FILE"' EXIT
 
@@ -55,7 +55,7 @@ open Lean Meta in
 #print axioms Ratum.Proofs.pda_seeds_injective
 EOF
 
-echo "==> [4/4] Auditing axioms of all 7 irreducible public theorems in Ratum/Proofs.lean..."
+echo "==> [4/5] Auditing axioms of all 7 irreducible public theorems in Ratum/Proofs.lean..."
 AXIOM_OUT="$(lake env lean "$AXIOM_CHECK_FILE" 2>&1)"
 echo "$AXIOM_OUT"
 
@@ -101,5 +101,14 @@ if bad:
         print(f"FAIL: Non-standard axiom '{ax}' in: {line}", file=sys.stderr)
     sys.exit(1)
 
-print(f"PASS: Audited all {checked}/7 irreducible public theorems — 0 sorry/admit/unsafe/partial/axiom, 0 unconstrained existentials, strictly standard Lean axioms only.")
+print(f"PASS: Audited all {checked}/7 irreducible public theorems — 0 sorry/admit/unsafe/partial/axiom, strictly standard Lean axioms only.")
 PYEOF
+
+echo "==> [5/5] Checking that the theorem statements are strong enough (tests/lean/SpecStrength.lean)..."
+STRENGTH=tests/lean/SpecStrength.lean
+if grep -nE '\b(sorry|admit|axiom|native_decide|unfold|delta|simp|dsimp|rfl|decide)\b' <(sed '/^\/-$/,/^-\/$/d' "$STRENGTH" | grep -v '^/--'); then
+  echo "FAIL: $STRENGTH must derive everything from the public theorems, without unfolding the program" >&2
+  exit 1
+fi
+lake env lean "$STRENGTH"
+echo "PASS: $(grep -c '^theorem ' "$STRENGTH") user-facing properties follow from the public theorems alone."

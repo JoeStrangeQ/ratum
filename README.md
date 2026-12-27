@@ -40,30 +40,34 @@ Every claim below is independently reproducible from this repository:
 | **Canonical Binary SHA-256** | `52063ab9e9f1ffcdba172453d20193ca8aa9329f1ac941c3a1529a2f75f08b81` | `shasum -a 256 build/ratum.so` |
 | **Clean-Room Reproducible Build** | **Exact bit-for-bit SHA-256 match** (zero `.lake`/`build` cache, rebuilt from scratch) | [`Dockerfile.repro`](Dockerfile.repro) · [`.github/workflows/verify.yml`](.github/workflows/verify.yml) |
 | **Lean 4 Formal Proofs** | **7/7 irreducible public theorems** (`0 sorry`, `0 admit`, `0 unsafe/partial/extern/axiom`) | [`Ratum/Proofs.lean`](Ratum/Proofs.lean) · `./scripts/check-proofs.sh` |
-| **Hygiene & Axiom Audit** | **`LeanSVM.Verify.Hygiene` PASSED** (`0` unconstrained existentials, strictly `[propext, Classical.choice, Quot.sound]`) | `./scripts/check-proofs.sh` |
+| **Axiom Audit** | **PASSED** (strictly `[propext, Classical.choice, Quot.sound]`) | `./scripts/check-proofs.sh` |
+| **Theorem Strength** | **9 / 9** user-facing properties follow from the public theorems alone, without unfolding the program | [`tests/lean/SpecStrength.lean`](tests/lean/SpecStrength.lean) · `./scripts/check-proofs.sh` |
+| **Mutation Testing** | **28 / 28** deliberately broken programs caught by the test suite | `python3 scripts/mutation-test.py` |
 | **Proofslop Forensics Audit** | **PASSED** (`for-all-dev/forensics`: `147` decls, `0` statement smells, `0` undischarged premises / axioms in disguise, `0` escape hatches, `0` suppressions) | [`docs/FORENSICS_AUDIT.md`](docs/FORENSICS_AUDIT.md) |
 | **Fresh Kernel Replay** | **PASSED** (`leanchecker --fresh Ratum.Proofs`: full `255`-module transitive replay from scratch, exit `0`) | [`docs/INDEPENDENT_VERIFIERS.md`](docs/INDEPENDENT_VERIFIERS.md) |
-| **Independent Rust Kernel** | **PASSED** (`lean4export` + `ammkrn/nanoda_lib`: all `7/7` public theorems re-checked in clean-room Rust kernel, `1.29s`, strictly standard axioms) | [`docs/INDEPENDENT_VERIFIERS.md`](docs/INDEPENDENT_VERIFIERS.md) |
-| **Independent Lean-in-Lean Kernel** | **PASSED** (`digama0/lean4lean`: all `107` declarations of `Ratum.Proofs` re-checked in Mario Carneiro's self-hosted kernel, `1.66s`) | [`docs/INDEPENDENT_VERIFIERS.md`](docs/INDEPENDENT_VERIFIERS.md) |
-| **Consistency-Proven Kernel (`con-leche`)** | **PASSED** (`leanprover/con-leche`: `3,367` declarations accepted in `--verified` mode covered by formal consistency proof, `0.20s`) | [`docs/INDEPENDENT_VERIFIERS.md`](docs/INDEPENDENT_VERIFIERS.md) |
-| **Aeneas-Refined Rust Kernel (`con-ron`)** | **PASSED** (`leanprover/con-ron`: `3,367` declarations accepted in `--verified` mode on Rust runtime/compiler, `0.20s`) | [`docs/INDEPENDENT_VERIFIERS.md`](docs/INDEPENDENT_VERIFIERS.md) |
+| **Independent Rust Kernel** | **PASSED** (`lean4export` + `ammkrn/nanoda_lib`: all `7/7` public theorems re-checked in clean-room Rust kernel, strictly standard axioms) | [`docs/INDEPENDENT_VERIFIERS.md`](docs/INDEPENDENT_VERIFIERS.md) |
+| **Independent Lean-in-Lean Kernel** | **PASSED** (`digama0/lean4lean`: all `104` declarations of `Ratum.Proofs` re-checked in Mario Carneiro's self-hosted kernel) | [`docs/INDEPENDENT_VERIFIERS.md`](docs/INDEPENDENT_VERIFIERS.md) |
+| **Consistency-Proven Kernel (`con-leche`)** | **PASSED** (`leanprover/con-leche`: `3,360` declarations accepted in `--verified` mode covered by formal consistency proof) | [`docs/INDEPENDENT_VERIFIERS.md`](docs/INDEPENDENT_VERIFIERS.md) |
+| **Aeneas-Refined Rust Kernel (`con-ron`)** | **PASSED** (`leanprover/con-ron`: `3,360` declarations accepted in `--verified` mode on Rust runtime/compiler) | [`docs/INDEPENDENT_VERIFIERS.md`](docs/INDEPENDENT_VERIFIERS.md) |
 | **sBPF v3 ELF & Syscall Audit** | **PASSED** — `0` writable `.data`/`.bss` segments (stateless), strictly **6 allowed syscalls** (`15` call sites) | `python3 scripts/audit-binary.py` · [`docs/BINARY_AUDIT.md`](docs/BINARY_AUDIT.md) |
 | **Stateful & Adversarial Fuzzing** | **10,000 / 10,000 PASSED** (`3,000` malformed payloads, `5,000` multi-vault steps w/ `1,826` attacks blocked & `0` stolen, `2,000` `Init` permutations) | `cargo test --release --test fuzz_ratum` |
 | **Red-Team Penetration Suite** | **7 / 7 PASSED** (`2^63`/`u64::MAX` unsigned branches, published `authority` key honeypot, fake Clock sysvar, non-canonical PDA, >128 accounts, freeze/thaw recovery, CPI escalation) | `cargo test --release --test redteam_penetration` |
 | **Supply-Chain & CSP Audit** | **PASSED** (strict minimal deps: `@ratum/sdk` = `@solana/web3.js` only; CSP meta policy; program keypairs gitignored) | `./scripts/audit-supply-chain.sh` |
-| **LiteSVM Security & Edge-Case Suite** | **26 / 26 PASSED** (functional, adversarial, aliasing, dust-before-init, frozen/uninit accounts, honeypot sandbox) | `./scripts/test.sh` |
+| **LiteSVM Security & Edge-Case Suite** | **28 / 28 PASSED** (functional, adversarial, aliasing, dust-before-init, forged vaults, frozen/uninit accounts, honeypot sandbox) | `./scripts/test.sh` |
 | **Live Solana Devnet E2E** | **12 / 12 PASSED** (`solana program dump` SHA-256 parity, 1-tx atomic create, auto-discovery, deposit, partial/full withdraw, timed lock `6005` → unlock, wrong signer `6004`) | `node scripts/e2e-devnet.mjs` |
 | **TypeScript SDK (`@ratum/sdk`)** | **18 / 18 PASSED** (zero extra runtime deps beyond `@solana/web3.js`) | `pnpm --filter @ratum/sdk test` |
 
 ### The 7 Irreducible Public Theorems ([`Ratum/Proofs.lean`](Ratum/Proofs.lean))
 
-1. `entrypoint_only_init_or_withdraw` — Entrypoint *only* reaches `handleInit` or `handleWithdraw`; all other discriminators fail.
-2. `withdraw_end_to_end` — Memory continuity across validation checks, authority signer & pubkey match, timelock satisfied, `0 < amount ≤ bal` + exact conservation, `dest ≠ src`, `SPL_TOKEN_PROGRAM_ID` pinned, canonical `Pda.check`, and final `Token.transfer` CPI.
-3. `honeypot_unwithdrawable` — `unlock_slot = u64::MAX` rejects for every `currentSlot < u64::MAX`.
-4. `init_end_to_end` — Authority signed, SPL Token & System program IDs pinned, `vaultPda` strictly uninitialized (no re-init), zero delegate & zero close-authority backdoors, canonical `Pda.checkFind`, 81 B `System.createAccount`, and final `Vault.write`.
-5. `vault_write_exact_readback` — Byte-exact readback of all 5 fields at offsets `0, 8, 40, 72, 80` + exact memory frame isolation outside `[d, d + 81)`.
-6. `token_transfer_wire_exact` — Exact 9-byte SPL Token `Transfer` CPI wire payload (`tag = 3` at `+0`, LE `amount` at `+1`).
-7. `pda_seeds_injective` — `["vault", authority (32B), token_account (32B)]` cannot collide across distinct vaults.
+1. `entrypoint_only_init_or_withdraw`: a successful call ran `Init` or `Withdraw`, nothing else.
+2. `withdraw_end_to_end`: every successful `Withdraw` had the vault's authority as signer, passed the lock against the slot returned by the Clock syscall, sent exactly the requested amount (`0 < amount ≤ balance`) from the vault's own token account to a different one, used the real SPL Token program, and passed the PDA check.
+3. `honeypot_unwithdrawable`: `Withdraw` cannot succeed while the Clock slot is below `unlock_slot`, whoever signs. With `unlock_slot = u64::MAX`, that is every slot below `u64::MAX`.
+4. `init_end_to_end`: every successful `Init` was signed by the authority, used an empty vault account at its canonical PDA and a token account the vault owns with no delegate or close authority, and stored the requested `unlock_slot`.
+5. `vault_write_exact_readback`: all 5 `Vault` fields read back exactly as written, and memory outside the 81 bytes is unchanged.
+6. `token_transfer_wire_exact`: the SPL Token `Transfer` has exactly 9 data bytes (tag `3`, then `amount`) and lists source, destination and signing vault in that order.
+7. `pda_seeds_injective`: two different (authority, token account) pairs never share seed bytes.
+
+**What this does not prove:** the SPL Token program, the Solana runtime and its syscalls are trusted, not verified here. The theorems say what every successful call must satisfy; they do not say that a valid withdrawal always succeeds. The test suite covers that.
 
 ### Audited Syscall Allowlist (`build/ratum.so`)
 

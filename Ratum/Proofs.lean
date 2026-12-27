@@ -1,20 +1,20 @@
 /-
-  Ratum.Proofs — Irreducible 7-Theorem End-to-End Formal Verification Surface
-  (1 file, complete proofs, 0 gaps, 0 unconstrained existentials, strictly
-  standard Lean 4 axioms `[propext, Classical.choice, Quot.sound]`):
+  Ratum.Proofs: the 7 public theorems about the Ratum program (complete proofs,
+  standard Lean axioms `[propext, Classical.choice, Quot.sound]` only):
 
-    1. `entrypoint_only_init_or_withdraw` — Exhaustive 2-way entrypoint dispatch
-    2. `withdraw_end_to_end`              — Full `handleWithdraw` memory continuity,
-                                            auth, timelock, conservation, PDA & CPI binding
-    3. `honeypot_unwithdrawable`          — Permanent honeypot (`unlock_slot = UInt64.max`)
-    4. `init_end_to_end`                  — Full `handleInit` auth, program pinning,
-                                            non-reinit, zero-backdoor token check,
-                                            canonical PDA, 81-byte allocation & `Vault.write`
-    5. `vault_write_exact_readback`       — Exact 81-byte `Vault.write` readback +
-                                            complete memory frame isolation
-    6. `token_transfer_wire_exact`        — Exact 9-byte SPL Token `Transfer` wire payload
-                                            (tag `3` + LE `u64` `amount`) into `Cpi.invoke`
-    7. `pda_seeds_injective`              — Zero cross-vault PDA seed concatenation collisions
+    1. `entrypoint_only_init_or_withdraw`: the entrypoint reaches only the 2 handlers
+    2. `withdraw_end_to_end`: what every successful `Withdraw` checked and did, stated
+                              about the real accounts, amount, program id and Clock slot
+    3. `honeypot_unwithdrawable`: `Withdraw` cannot succeed before the unlock slot
+    4. `init_end_to_end`: what every successful `Init` checked and stored, stated about
+                          the real accounts, unlock slot and program id
+    5. `vault_write_exact_readback`: exact 81-byte `Vault` layout and memory isolation
+    6. `token_transfer_wire_exact`: exact SPL Token `Transfer` data and account order
+    7. `pda_seeds_injective`: no two vaults share PDA seed bytes
+
+  Not proven here: the SPL Token program, the Solana runtime and its syscalls, and that
+  a valid withdrawal always succeeds. `tests/lean/SpecStrength.lean` checks that these
+  statements are strong enough to imply the properties users rely on.
 -/
 import LeanSVM.Verify.Specs
 import Ratum.Layout
@@ -282,6 +282,9 @@ theorem entrypoint_only_init_or_withdraw (input : Ptr) (s s' : SvmState)
 
 /-- **Theorem 2 (`withdraw_end_to_end`)**:
     Whenever `handleWithdraw ctx s = .ok () s'`:
+    - Every value below is the real input: the five accounts are transaction accounts
+      0-4, `amount` is the instruction argument, `programId` is the running program, and
+      `currentSlot` is what the Clock syscall returned (when the vault has a lock).
     - Memory is continuous across all read-only validation checks (no mutation outside
       the 40-byte stack Clock buffer before PDA derivation / CPI).
     - `tokenProgram == SPL_TOKEN`, `vaultPda` passes `Vault.requireValid`,
@@ -297,6 +300,15 @@ theorem withdraw_end_to_end (ctx : Ctx) (s s' : SvmState)
       (amount unlockSlot currentSlot bal signerPtr programId : UInt64)
       (seeds : Seeds) (bump : UInt8)
       (sVal sSeeds sPda sPda' sCpi : SvmState),
+      Args.requireExactLen ctx Disc.WITHDRAW_DATA_LEN s = .ok () s ∧
+      Args.u64 ctx 0 s = .ok amount s ∧
+      Ctx.acc ctx 0 s = .ok authority s ∧
+      Ctx.acc ctx 1 s = .ok vaultPda s ∧
+      Ctx.acc ctx 2 s = .ok tokenAccount s ∧
+      Ctx.acc ctx 3 s = .ok destTokenAccount s ∧
+      Ctx.acc ctx 4 s = .ok tokenProgram s ∧
+      Ctx.programId ctx s = .ok programId s ∧
+      (unlockSlot = 0 ∨ Clock.slot s = .ok currentSlot sVal) ∧
       (∀ x : UInt64, ¬ inSpan (s.stackSp - 40) 40 x → sVal.mem x = s.mem x) ∧
       Ids.isTOKEN (Account.key tokenProgram) s = .ok true s ∧
       Vault.requireValid vaultPda programId s = .ok () s ∧
@@ -353,6 +365,7 @@ theorem withdraw_end_to_end (ctx : Ctx) (s s' : SvmState)
   obtain ⟨unlockSlot, s15, hUnlockRead, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
   have hs15 := ((loadU64_ok_iff _ _ unlockSlot s s15).mp hUnlockRead).2; subst s15
   have hAfterLock : ∃ (currentSlot : UInt64) (sVal : SvmState),
+      (unlockSlot = 0 ∨ Clock.slot s = .ok currentSlot sVal) ∧
       (∀ x : UInt64, ¬ inSpan (s.stackSp - 40) 40 x → sVal.mem x = s.mem x) ∧
       isUnlocked currentSlot unlockSlot = true ∧
       (do
@@ -377,15 +390,15 @@ theorem withdraw_end_to_end (ctx : Ctx) (s s' : SvmState)
       obtain ⟨cur, sClk, hClk, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
       obtain ⟨_, sUnl, hReq, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
       have ⟨hUnl, hsUnl⟩ := vaultRequire_ok hReq; subst sUnl
-      exact ⟨cur, sClk, clock_slot_frame hClk, hUnl, h⟩
+      exact ⟨cur, sClk, Or.inr hClk, clock_slot_frame hClk, hUnl, h⟩
     · simp only [hGt, ↓reduceIte] at h
       have hZero : unlockSlot = 0 := by
         have h0 : (0 : UInt64).toNat = 0 := rfl
         have h1 : ¬ ((0 : UInt64).toNat < unlockSlot.toNat) :=
           fun hc => hGt (UInt64.lt_iff_toNat_lt.mpr hc)
         exact UInt64.toNat_inj.mp (by omega)
-      exact ⟨0, s, fun _ _ => rfl, by simp [isUnlocked, hZero], h⟩
-  obtain ⟨currentSlot, sVal, hFrame, hUnlocked, h⟩ := hAfterLock
+      exact ⟨0, s, Or.inl hZero, fun _ _ => rfl, by simp [isUnlocked, hZero], h⟩
+  obtain ⟨currentSlot, sVal, hClock, hFrame, hUnlocked, h⟩ := hAfterLock
   obtain ⟨taKeyOk, s17, hTaKey, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
   have hs17 := ((pubkeyEq_ok_iff _ _ taKeyOk sVal s17).mp hTaKey).2; subst s17
   obtain ⟨taOwned, s18, hTaOwned, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
@@ -441,37 +454,48 @@ theorem withdraw_end_to_end (ctx : Ctx) (s s' : SvmState)
     exact ⟨authority, vaultPda, tokenAccount, destTokenAccount, tokenProgram,
            amount, unlockSlot, currentSlot, bal, signerPtr, programId, seeds, bump,
            sVal, sSeeds, sPda, sPda', sCpi,
+           hLen, hAmt, hA0, hA1, hA2, hA3, hA4, hPid, hClock,
            hFrame, hTokProg, hVaultValid, hSig, hAuthEq, hUnlockRead,
            hUnlDisj, hSlotGe, hCan, hTaKey, hTaOwned, hTaLen, hBal,
            hAmtPos, hAmtLe, hCons, hSameEq,
            hSeeds, hBump, hFill, hPdaCheck, hSigner, hTransfer⟩
 
 /-- **Theorem 3 (`honeypot_unwithdrawable`)**:
-    Permanent honeypot (`unlock_slot = UInt64.max`): for any `currentSlot < UInt64.max`,
-    both `isUnlocked` and `canWithdraw` evaluate strictly to `false`. -/
-theorem honeypot_unwithdrawable
-    (isSigner authMatch : Bool) (currentSlot balance amount : UInt64) (destDistinct : Bool)
-    (hLt : currentSlot < (0xffffffffffffffff : UInt64)) :
-    isUnlocked currentSlot (0xffffffffffffffff : UInt64) = false ∧
-    canWithdraw isSigner authMatch currentSlot (0xffffffffffffffff : UInt64)
-      balance amount destDistinct = false := by
-  have hLock : isUnlocked currentSlot (0xffffffffffffffff : UInt64) = false := by
-    simp only [isUnlocked, Bool.or_eq_false_iff, beq_eq_false_iff_ne, decide_eq_false_iff_not]
-    constructor
-    · decide
-    · intro hGe
-      have h1 : currentSlot.toNat < (0xffffffffffffffff : UInt64).toNat :=
-        UInt64.lt_iff_toNat_lt.mp hLt
-      have h2 : (0xffffffffffffffff : UInt64).toNat ≤ currentSlot.toNat :=
-        UInt64.le_iff_toNat_le.mp hGe
-      omega
-  refine ⟨hLock, ?_⟩
-  unfold canWithdraw
-  rw [hLock]
-  simp
+    While the Clock slot is below the vault's stored `unlock_slot`, `handleWithdraw`
+    cannot succeed: for any caller, accounts, amount, or signatures. A permanent
+    honeypot is the case `unlockSlot = UInt64.max`, locked at every slot below it. -/
+theorem honeypot_unwithdrawable (ctx : Ctx) (s sClk : SvmState)
+    (vaultPda : AccountView) (unlockSlot now : UInt64)
+    (hVault : Ctx.acc ctx 1 s = .ok vaultPda s)
+    (hUnlock : Vault.unlockSlot vaultPda s = .ok unlockSlot s)
+    (hClock : Clock.slot s = .ok now sClk)
+    (hLocked : now < unlockSlot) :
+    ∀ s' : SvmState, handleWithdraw ctx s ≠ .ok () s' := by
+  intro s' h
+  obtain ⟨_, vault', _, _, _, _, unlock', cur, _, _, _, _, _, _, _, _, _, _, _, _, _, hV, _, _, _, _,
+    hClk, _, _, _, _, _, hU, hOpen, _⟩ := withdraw_end_to_end ctx s s' h
+  rw [hVault] at hV
+  injection hV with hV _
+  subst hV
+  rw [hUnlock] at hU
+  injection hU with hU _
+  subst hU
+  have hLt := UInt64.lt_iff_toNat_lt.mp hLocked
+  have hNotZero : unlockSlot ≠ 0 := by
+    intro hz
+    subst hz
+    exact Nat.not_lt_zero _ hLt
+  have hClk' := hClk.resolve_left hNotZero
+  rw [hClock] at hClk'
+  injection hClk' with hC _
+  subst hC
+  have hGe := UInt64.le_iff_toNat_le.mp (hOpen.resolve_left hNotZero)
+  omega
 
 /-- **Theorem 4 (`init_end_to_end`)**:
     Whenever `handleInit ctx s = .ok () s'`:
+    - Every value below is the real input: the five accounts are transaction accounts
+      0-4, `unlockSlot` is the instruction argument, `programId` is the running program.
     - `authority` signed, `tokenProgram == SPL_TOKEN`, `systemProgram == SYSTEM`.
     - Canonical PDA derivation `Pda.checkFind` succeeded with `bump`.
     - `vaultPda` was strictly uninitialized (`dataLen = 0`, `lamports = 0`, System-owned)
@@ -486,6 +510,14 @@ theorem init_end_to_end (ctx : Ctx) (s s' : SvmState)
     ∃ (authority vaultPda tokenAccount tokenProgram systemProgram : AccountView)
       (unlockSlot rentLamports signerPtr programId : UInt64) (seeds : Seeds) (bump : UInt8)
       (sSeeds sFill sPda sRent sCreate sCreate' : SvmState),
+      Args.requireExactLen ctx Disc.INIT_DATA_LEN s = .ok () s ∧
+      Args.u64 ctx 0 s = .ok unlockSlot s ∧
+      Ctx.acc ctx 0 s = .ok authority s ∧
+      Ctx.acc ctx 1 s = .ok vaultPda s ∧
+      Ctx.acc ctx 2 s = .ok tokenAccount s ∧
+      Ctx.acc ctx 3 s = .ok tokenProgram s ∧
+      Ctx.acc ctx 4 s = .ok systemProgram s ∧
+      Ctx.programId ctx s = .ok programId s ∧
       Account.isSigner authority s = .ok true s ∧
       Ids.isTOKEN (Account.key tokenProgram) s = .ok true s ∧
       Ids.isSYSTEM (Account.key systemProgram) s = .ok true s ∧
@@ -560,6 +592,7 @@ theorem init_end_to_end (ctx : Ctx) (s s' : SvmState)
   exact ⟨authority, vaultPda, tokenAccount, tokenProgram, systemProgram,
          unlockSlot, rentLamports, signerPtr, programId, seeds, bump,
          sSeeds, sFill, sPda, sRent, sCreate, sCreate',
+         hLen, hUnl, hA0, hA1, hA2, hA3, hA4, hPid,
          hSig, hTokProg, hSysProg, hSeeds, hFill, hPda,
          hPdaLen, hPdaLamp, hPdaSys, hUninit, hNoReinit,
          hTaOwned, hTaLen, hTaOwner, hTaDel, hTaSt, hTaClose, hTaValid,
@@ -713,21 +746,28 @@ theorem vault_write_exact_readback
     `Token.transfer tokenProgram src dst authority amount signers nSigners` invokes
     `Cpi.invoke (Account.key tokenProgram) l 3 data 9 signers nSigners` with the
     exact 9-byte SPL Token `Transfer` wire payload: tag byte `3` at `data` and
-    little-endian `u64` `amount` at `data + 1`. -/
+    little-endian `u64` `amount` at `data + 1`. The CPI account list is exactly
+    `[src (writable), dst (writable), authority (signer)]`, in that order. -/
 theorem token_transfer_wire_exact
     (tokenProgram src dst authority : AccountView)
     (amount signers nSigners : UInt64) (s s' : SvmState)
     (h : Token.transfer tokenProgram src dst authority amount signers nSigners s = .ok () s') :
-    ∃ (l data : Ptr) (sCpi : SvmState),
+    ∃ (l data : Ptr) (s1 s2 s3 s4 s5 sCpi : SvmState),
+      CpiList.new s = .ok l s1 ∧
+      CpiList.set l 0 src true false s1 = .ok () s2 ∧
+      CpiList.set l 1 dst true false s2 = .ok () s3 ∧
+      CpiList.set l 2 authority false true s3 = .ok () s4 ∧
+      stackAlloc 16 s4 = .ok data s5 ∧
+      sCpi = (s5.writeU8 data 3).writeU64 (data + 1) amount ∧
       sCpi.mem data = 3 ∧
       sCpi.readU64 (data + 1) = amount ∧
       Cpi.invoke (Account.key tokenProgram) l 3 data 9 signers nSigners sCpi = .ok () s' := by
   unfold Token.transfer at h
-  obtain ⟨l, s1, _, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
-  obtain ⟨_, s2, _, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
-  obtain ⟨_, s3, _, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
-  obtain ⟨_, s4, _, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
-  obtain ⟨data, s5, _, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+  obtain ⟨l, s1, hNew, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+  obtain ⟨_, s2, hSrc, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+  obtain ⟨_, s3, hDst, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+  obtain ⟨_, s4, hAuth, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+  obtain ⟨data, s5, hData, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
   obtain ⟨_, s6, hTag, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
   have hs6 : s6 = s5.writeU8 (data + 0) 3 := (storeU8_ok_iff data 0 3 () s5 s6).mp hTag
   subst s6
@@ -739,7 +779,8 @@ theorem token_transfer_wire_exact
     rw [mem_writeU64_add1_preserves_base, u64_add_0, mem_writeU8_same]
   have hReadAmt : ((s5.writeU8 (data + 0) 3).writeU64 (data + 1) amount).readU64 (data + 1) = amount :=
     SvmState.readU64_writeU64_same _ (data + 1) amount
-  exact ⟨l, data, _, hMemTag, hReadAmt, hInvoke⟩
+  exact ⟨l, data, s1, s2, s3, s4, s5, _, hNew, hSrc, hDst, hAuth, hData, by rw [u64_add_0],
+         hMemTag, hReadAmt, hInvoke⟩
 
 /-- **Theorem 7 (`pda_seeds_injective`)**:
     Fixed-length PDA seed byte streams `vaultPrefix ++ auth1 ++ tok1 = vaultPrefix ++ auth2 ++ tok2`

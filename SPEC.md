@@ -1,6 +1,6 @@
 # Ratum Minimal Specification (v0.2 — Percolator Style)
 
-Radical minimalism: **2 instructions, 1 account (81 bytes), 8 error codes, 5 core theorems.**
+Radical minimalism: **2 instructions, 1 account (81 bytes), 8 error codes, 7 public theorems.**
 Depositing requires **no** program instruction — anyone transfers SPL tokens directly to `token_account` via standard SPL Token `Transfer`.
 
 ## 1. Constants
@@ -71,12 +71,16 @@ Total size: **81 bytes**.
 | 6006 | `BadToken` | Token account mismatch, backdoor delegate/close_authority, `dest == src`, or insufficient balance |
 | 6007 | `BadProgram` | Wrong SPL Token or System program ID |
 
-## 5. Formal Verification Surface (1 File, 5 Theorems)
+## 5. Formal Verification Surface (1 File, 7 Public Theorems)
 
 All proofs live in a single file `Ratum/Proofs.lean` (`0 sorry`, standard Lean axioms only):
 
-1. `withdraw_authorized_and_unlocked` — `Withdraw` requires signer, matching authority, and `clock.slot >= unlock_slot`.
-2. `honeypot_permanent_lock` — If `unlock_slot = UInt64.max` and `clock.slot < UInt64.max`, `Withdraw` always rejects.
-3. `no_token_backdoor` — `Init` rejects any token account with a delegate or close authority.
-4. `no_reinit` — An initialized 81-byte vault can never pass `isUninitialized`.
-5. `withdraw_conservation` — Valid `Withdraw` guarantees `0 < amount <= balance` and `(balance - amount) + amount = balance`.
+1. `entrypoint_only_init_or_withdraw` — A successful entrypoint call ran `Init` or `Withdraw`.
+2. `withdraw_end_to_end` — A successful `Withdraw` passed its length, signer, authority, lock, amount, destination, program ID and PDA checks and ended in the `Token.transfer` CPI. The accounts are transaction accounts 0-4, the amount is the instruction argument, and the slot is the value returned by the Clock syscall.
+3. `honeypot_unwithdrawable` — `Withdraw` cannot succeed while the Clock slot is below the stored `unlock_slot`.
+4. `init_end_to_end` — A successful `Init` passed its length, signer, program ID, uninitialized-vault, token account and PDA checks, then created the 81-byte `Vault` and wrote the caller's accounts and requested `unlock_slot`.
+5. `vault_write_exact_readback` — All five `Vault` fields read back exactly as written, and memory outside the 81 bytes is unchanged.
+6. `token_transfer_wire_exact` — The SPL Token `Transfer` data is exactly 9 bytes (tag `3`, then `amount` as little-endian `u64`), and its accounts are source, destination, signing vault, in that order.
+7. `pda_seeds_injective` — Distinct (authority, token account) pairs give distinct seed bytes.
+
+`tests/lean/SpecStrength.lean` derives 9 user-facing properties from these statements alone, so weakening a statement fails the build.

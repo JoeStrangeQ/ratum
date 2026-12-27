@@ -576,6 +576,55 @@ fn test_attack_bad_vault_account() {
     );
 }
 
+/// A well-formed `Vault` owned by the program, but stored at an address that is not the
+/// PDA of its contents. The program must reject it itself (6001), before the token CPI.
+#[test]
+fn test_attack_vault_not_at_its_pda() {
+    let mut f = setup_vault(0, 100_000);
+    let attacker = Keypair::new();
+    f.svm.airdrop(&attacker.pubkey(), 10_000_000_000).unwrap();
+    let dest_ata = create_token_account(&mut f.svm, f.mint, attacker.pubkey(), 0);
+
+    // Copy the real vault, name the attacker as authority, and store it elsewhere.
+    let mut forged = f.svm.get_account(&f.vault_pda).unwrap();
+    forged.data[8..40].copy_from_slice(attacker.pubkey().as_ref());
+    let forged_key = Keypair::new().pubkey();
+    f.svm.set_account(forged_key, forged).unwrap();
+
+    let ix = ix_withdraw(
+        f.program_id,
+        attacker.pubkey(),
+        forged_key,
+        f.token_account,
+        dest_ata,
+        1_000,
+    );
+    assert_custom_error(send_ix(&mut f.svm, ix, &attacker, &[&attacker]), ERR_BAD_PDA);
+    assert_eq!(token_balance(&f.svm, &f.token_account), 100_000);
+    assert_eq!(token_balance(&f.svm, &dest_ata), 0);
+}
+
+/// `Init` must reject an authority that did not sign with its own error (6004), not
+/// rely on the System program CPI to refuse the payment.
+#[test]
+fn test_attack_init_missing_authority_signature() {
+    let program_id = default_program_id();
+    let mut svm = svm_with_ratum(program_id);
+    let authority = Keypair::new();
+    let payer = Keypair::new();
+    svm.airdrop(&authority.pubkey(), 10_000_000_000).unwrap();
+    svm.airdrop(&payer.pubkey(), 10_000_000_000).unwrap();
+    let mint = create_mint(&mut svm, 6);
+    let token_account = Keypair::new().pubkey();
+    let (vault_pda, _) = derive_vault_pda(&program_id, &authority.pubkey(), &token_account);
+    create_token_account_at(&mut svm, token_account, mint, vault_pda, 0);
+
+    let mut ix = ix_init(program_id, authority.pubkey(), vault_pda, token_account, 0);
+    ix.accounts[0].is_signer = false;
+    assert_custom_error(send_ix(&mut svm, ix, &payer, &[&payer]), ERR_UNAUTHORIZED);
+    assert!(svm.get_account(&vault_pda).is_none_or(|a| a.data.is_empty()));
+}
+
 #[test]
 fn test_attack_bad_data_len_and_unknown_disc() {
     let mut f = setup_vault(0, 100_000);

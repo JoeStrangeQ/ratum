@@ -98,7 +98,7 @@ const PROTOCOL_DIGEST = {
     redTeamVectors: 7,
     redTeamPassed: 7,
     redTeamStolen: 0,
-    liteSvmTests: 26,
+    liteSvmTests: 28,
     devnetE2eChecks: 12,
   },
   theorems: [
@@ -115,7 +115,7 @@ const PROTOCOL_DIGEST = {
     {
       name: "honeypot_unwithdrawable",
       statement:
-        "unlock_slot = u64::MAX rejects for every currentSlot < u64::MAX.",
+        "Withdraw cannot succeed while the Clock slot is below the stored unlock_slot (u64::MAX = permanent honeypot).",
     },
     {
       name: "init_end_to_end",
@@ -597,7 +597,7 @@ Formally verified SPL Token vault in Lean 4 compiled directly to certified Solan
   Canonical SHA-256:    ${EXPECTED_ELF_SHA256}
   Minimal Surface:      2 instructions (Init, Withdraw) | 1 account (Vault, 81 B) | 8 errors (6000-6007)
   Formal Proofs:        7/7 irreducible Lean 4 theorems (0 sorry, standard axioms only)
-  Adversarial Testing:  10,000 fuzz cases + 7 red-team vectors (0 stolen) | 26 LiteSVM | 12 Devnet E2E
+  Adversarial Testing:  10,000 fuzz cases + 7 red-team vectors (0 stolen) | 28 LiteSVM | 12 Devnet E2E
   Mainnet Cost:         0.02738 SOL immutable deploy (--exact-len) | 0.00129 SOL per vault
 
 Quickstart:

@@ -1,5 +1,6 @@
 packages:
-  - "packages/*"
+  - "packages/cli"
+  - "packages/sdk"
 
 allowBuilds:
   esbuild: true
