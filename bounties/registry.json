@@ -26,7 +26,7 @@
       "path": "bounties/001-withdraw-auth-soundness",
       "title": "Withdraw Authorization Soundness",
       "kind": "proof-or-refutation",
-      "status": "open",
+      "status": "cancelled",
       "reward": {
         "amount": "2500",
         "currency": "USDC",
@@ -40,7 +40,7 @@
       "path": "bounties/002-honeypot-timelock-invariant",
       "title": "Honeypot Timelock Invariant",
       "kind": "proof-or-refutation",
-      "status": "open",
+      "status": "cancelled",
       "reward": {
         "amount": "2500",
         "currency": "USDC",

@@ -1,5 +1,7 @@
 # Ratum Bounty Program
 
+> **Status:** Proof bounties 001 and 002 are cancelled and closed to new claims. No proof bounties are currently open.
+
 Ratum combines two complementary security mechanisms:
 
 1. **On-Chain Honeypot Bounties (`BountyHoneypot` vaults)** — Live SPL Token vaults deployed on Solana with `mode = 1` (`BountyHoneypot`) and a future or permanent (`unlock_slot = u64::MAX`) timelock. Anyone who can break the vault's invariants and drain the funds keeps them immediately, no permission or disclosure process required.
